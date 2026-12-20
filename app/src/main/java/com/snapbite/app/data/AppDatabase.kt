@@ -23,6 +23,8 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
                 carbs_g REAL NOT NULL,
                 fat_g REAL NOT NULL,
                 fiber_g REAL NOT NULL,
+                sugar_g REAL NOT NULL DEFAULT 0,
+                sodium_mg INTEGER NOT NULL DEFAULT 0,
                 health_tag TEXT NOT NULL,
                 coach_tip TEXT NOT NULL,
                 confidence TEXT NOT NULL,
@@ -71,11 +73,10 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS meals")
-        db.execSQL("DROP TABLE IF EXISTS weight_logs")
-        db.execSQL("DROP TABLE IF EXISTS water_logs")
-        db.execSQL("DROP TABLE IF EXISTS exercise_logs")
-        onCreate(db)
+        if (oldVersion < 2) {
+            runCatching { db.execSQL("ALTER TABLE meals ADD COLUMN sugar_g REAL NOT NULL DEFAULT 0") }
+            runCatching { db.execSQL("ALTER TABLE meals ADD COLUMN sodium_mg INTEGER NOT NULL DEFAULT 0") }
+        }
     }
 
     fun upsertMeal(meal: MealEntry) {
@@ -90,6 +91,8 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
             put("carbs_g", meal.carbsG)
             put("fat_g", meal.fatG)
             put("fiber_g", meal.fiberG)
+            put("sugar_g", meal.sugarG)
+            put("sodium_mg", meal.sodiumMg)
             put("health_tag", meal.healthTag)
             put("coach_tip", meal.coachTip)
             put("confidence", meal.confidence)
@@ -115,6 +118,8 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
             while (c.moveToNext()) {
                 val slotName = c.getString(c.getColumnIndexOrThrow("slot"))
                 val slot = runCatching { MealSlot.valueOf(slotName) }.getOrDefault(MealSlot.LUNCH)
+                val sugarIdx = c.getColumnIndex("sugar_g")
+                val sodiumIdx = c.getColumnIndex("sodium_mg")
                 list.add(
                     MealEntry(
                         id = c.getString(c.getColumnIndexOrThrow("id")),
@@ -127,6 +132,8 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
                         carbsG = c.getDouble(c.getColumnIndexOrThrow("carbs_g")),
                         fatG = c.getDouble(c.getColumnIndexOrThrow("fat_g")),
                         fiberG = c.getDouble(c.getColumnIndexOrThrow("fiber_g")),
+                        sugarG = if (sugarIdx >= 0) c.getDouble(sugarIdx) else 0.0,
+                        sodiumMg = if (sodiumIdx >= 0) c.getInt(sodiumIdx) else 0,
                         healthTag = c.getString(c.getColumnIndexOrThrow("health_tag")),
                         coachTip = c.getString(c.getColumnIndexOrThrow("coach_tip")),
                         confidence = c.getString(c.getColumnIndexOrThrow("confidence")),
@@ -244,6 +251,11 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
                     put("carbsG", item.carbsG)
                     put("fatG", item.fatG)
                     put("fiberG", item.fiberG)
+                    put("sugarG", item.sugarG)
+                    put("sodiumMg", item.sodiumMg)
+                    put("emoji", item.emoji)
+                    put("dietType", item.dietType.name)
+                    put("category", item.category.name)
                 }
             )
         }
@@ -256,6 +268,12 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
             val arr = JSONArray(raw)
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
+                val diet = runCatching {
+                    DietType.valueOf(obj.optString("dietType", DietType.VEG.name))
+                }.getOrDefault(DietType.VEG)
+                val cat = runCatching {
+                    FoodCategory.valueOf(obj.optString("category", FoodCategory.EVERYDAY.name))
+                }.getOrDefault(FoodCategory.EVERYDAY)
                 result.add(
                     MealItem(
                         id = obj.optString("id", "item_$i"),
@@ -266,7 +284,12 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
                         proteinG = obj.optDouble("proteinG", 0.0),
                         carbsG = obj.optDouble("carbsG", 0.0),
                         fatG = obj.optDouble("fatG", 0.0),
-                        fiberG = obj.optDouble("fiberG", 0.0)
+                        fiberG = obj.optDouble("fiberG", 0.0),
+                        sugarG = obj.optDouble("sugarG", 0.0),
+                        sodiumMg = obj.optInt("sodiumMg", 0),
+                        emoji = obj.optString("emoji", "🍽️"),
+                        dietType = diet,
+                        category = cat
                     )
                 )
             }
@@ -276,6 +299,6 @@ class AppDatabase(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, D
 
     companion object {
         private const val DB_NAME = "snapbite.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
     }
 }

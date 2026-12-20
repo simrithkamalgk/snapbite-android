@@ -328,7 +328,9 @@ class SnapBiteViewModel(application: Application) : AndroidViewModel(application
                 proteinG = item.proteinG * mult,
                 carbsG = item.carbsG * mult,
                 fatG = item.fatG * mult,
-                fiberG = item.fiberG * mult
+                fiberG = item.fiberG * mult,
+                sugarG = item.sugarG * mult,
+                sodiumMg = (item.sodiumMg * mult).toInt()
             )
         }
         val entry = MealEntry(
@@ -342,6 +344,8 @@ class SnapBiteViewModel(application: Application) : AndroidViewModel(application
             carbsG = totals.carbsG,
             fatG = totals.fatG,
             fiberG = totals.fiberG,
+            sugarG = totals.sugarG,
+            sodiumMg = totals.sodiumMg,
             healthTag = draft.healthTag,
             coachTip = draft.coachTip,
             confidence = draft.confidence,
@@ -356,37 +360,73 @@ class SnapBiteViewModel(application: Application) : AndroidViewModel(application
         emitToast("Logged ${entry.name} (+${entry.calories} kcal) • Streak active!")
     }
 
+    fun addCatalogMealItems(items: List<MealItem>, slot: MealSlot) {
+        if (items.isEmpty()) return
+        val mealName = if (items.size == 1) {
+            "${items.first().name} (${items.first().portionDescription})"
+        } else {
+            val shown = items.take(2).joinToString(" + ") { it.name.substringBefore(" (") }
+            if (items.size > 2) "$shown + ${items.size - 2} more" else shown
+        }
+        val entry = MealEntry(
+            id = UUID.randomUUID().toString(),
+            date = _selectedDate.value.toString(),
+            slot = slot,
+            name = mealName,
+            emoji = items.first().emoji,
+            calories = items.sumOf { it.calories },
+            proteinG = items.sumOf { it.proteinG },
+            carbsG = items.sumOf { it.carbsG },
+            fatG = items.sumOf { it.fatG },
+            fiberG = items.sumOf { it.fiberG },
+            sugarG = items.sumOf { it.sugarG },
+            sodiumMg = items.sumOf { it.sodiumMg },
+            healthTag = if (items.sumOf { it.proteinG } >= 20.0) "High Protein" else "Logged Plate",
+            isGeminiScanned = false,
+            items = items
+        )
+        repo.addMeal(entry)
+        closeScanner()
+        _activeTab.value = AppTab.HOME
+        emitToast("Logged ${entry.name} (+${entry.calories} kcal) • Streak active!")
+    }
+
     fun addManualMeal(
         name: String,
         calories: Int,
         proteinG: Double,
         carbsG: Double,
         fatG: Double,
-        slot: MealSlot
+        slot: MealSlot,
+        emoji: String = "🍽️",
+        dietType: com.snapbite.app.data.DietType = com.snapbite.app.data.DietType.VEG
     ) {
+        val cleanName = name.trim().ifEmpty { "Quick Meal" }
         val entry = MealEntry(
             id = UUID.randomUUID().toString(),
             date = _selectedDate.value.toString(),
             slot = slot,
-            name = name.trim().ifEmpty { "Quick Meal" },
-            emoji = "🍽️",
+            name = cleanName,
+            emoji = emoji,
             calories = calories.coerceAtLeast(0),
             proteinG = proteinG.coerceAtLeast(0.0),
             carbsG = carbsG.coerceAtLeast(0.0),
             fatG = fatG.coerceAtLeast(0.0),
             fiberG = 0.0,
-            healthTag = "Manual",
+            healthTag = "Custom",
             isGeminiScanned = false,
             items = listOf(
                 MealItem(
                     id = UUID.randomUUID().toString(),
-                    name = name.trim().ifEmpty { "Quick Meal" },
+                    name = cleanName,
                     portionDescription = "1 serving",
                     grams = 100,
                     calories = calories.coerceAtLeast(0),
                     proteinG = proteinG.coerceAtLeast(0.0),
                     carbsG = carbsG.coerceAtLeast(0.0),
-                    fatG = fatG.coerceAtLeast(0.0)
+                    fatG = fatG.coerceAtLeast(0.0),
+                    emoji = emoji,
+                    dietType = dietType
                 )
             )
         )

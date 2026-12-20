@@ -83,7 +83,7 @@ object GeminiFoodScanner {
             - healthTag: short 1-2 word badge (e.g. "High Protein", "Balanced", "Light & Fresh", "Carb-Rich", "Treat")
             - confidence: "High", "Medium", or "Low"
             - coachTip: 1-2 warm, plain-English sentences tailored to the user's goal
-            - items: array of detected foods, each with name, portionDescription (e.g. "1 medium bowl", "2 pieces"), grams (int), calories (int), proteinG (number), carbsG (number), fatG (number), fiberG (number)
+            - items: array of detected foods, each with name, emoji (single food emoji), dietType ("VEG", "EGG", or "NON_VEG"), portionDescription (e.g. "1 medium bowl", "2 pieces"), grams (int), calories (int), proteinG (number), carbsG (number), fatG (number), fiberG (number), sugarG (number), sodiumMg (int)
         """.trimIndent()
 
         val body = buildRequestJson(prompt, base64Image)
@@ -172,17 +172,27 @@ object GeminiFoodScanner {
         val items = mutableListOf<MealItem>()
         for (i in 0 until itemsArr.length()) {
             val o = itemsArr.getJSONObject(i)
+            val diet = runCatching {
+                DietType.valueOf(o.optString("dietType", "VEG").uppercase())
+            }.getOrDefault(DietType.VEG)
+            val itemName = o.optString("name", "Food item ${i + 1}")
+            val hint = FoodDatabase.findByNameHint(itemName)
             items.add(
                 MealItem(
                     id = UUID.randomUUID().toString(),
-                    name = o.optString("name", "Food item ${i + 1}"),
+                    name = itemName,
                     portionDescription = o.optString("portionDescription", "1 serving"),
                     grams = o.optInt("grams", 100).coerceAtLeast(1),
                     calories = o.optInt("calories", 0).coerceAtLeast(0),
                     proteinG = o.optDouble("proteinG", 0.0).coerceAtLeast(0.0),
                     carbsG = o.optDouble("carbsG", 0.0).coerceAtLeast(0.0),
                     fatG = o.optDouble("fatG", 0.0).coerceAtLeast(0.0),
-                    fiberG = o.optDouble("fiberG", 0.0).coerceAtLeast(0.0)
+                    fiberG = o.optDouble("fiberG", 0.0).coerceAtLeast(0.0),
+                    sugarG = o.optDouble("sugarG", 0.0).coerceAtLeast(0.0),
+                    sodiumMg = o.optInt("sodiumMg", 0).coerceAtLeast(0),
+                    emoji = o.optString("emoji", hint?.emoji ?: "🍽️").ifBlank { hint?.emoji ?: "🍽️" },
+                    dietType = if (o.has("dietType")) diet else (hint?.dietType ?: DietType.VEG),
+                    category = hint?.category ?: FoodCategory.EVERYDAY
                 )
             )
         }
@@ -219,6 +229,8 @@ object GeminiFoodScanner {
                 "properties",
                 JSONObject().apply {
                     put("name", JSONObject().put("type", "STRING"))
+                    put("emoji", JSONObject().put("type", "STRING"))
+                    put("dietType", JSONObject().put("type", "STRING"))
                     put("portionDescription", JSONObject().put("type", "STRING"))
                     put("grams", JSONObject().put("type", "INTEGER"))
                     put("calories", JSONObject().put("type", "INTEGER"))
@@ -226,6 +238,8 @@ object GeminiFoodScanner {
                     put("carbsG", JSONObject().put("type", "NUMBER"))
                     put("fatG", JSONObject().put("type", "NUMBER"))
                     put("fiberG", JSONObject().put("type", "NUMBER"))
+                    put("sugarG", JSONObject().put("type", "NUMBER"))
+                    put("sodiumMg", JSONObject().put("type", "INTEGER"))
                 }
             )
             put(
@@ -387,9 +401,9 @@ object GeminiFoodScanner {
             confidence = "Demo Sample",
             isDemo = true,
             items = listOf(
-                MealItem("s1", "Crispy Masala Dosa", "1 large dosa", 180, 320, 6.5, 48.0, 11.0, 3.5),
-                MealItem("s2", "Vegetable Sambar", "1 medium katori", 150, 95, 4.5, 14.0, 2.2, 4.0),
-                MealItem("s3", "Coconut Chutney", "2 tbsp", 35, 70, 1.0, 3.0, 6.0, 1.5)
+                MealItem("s1", "Crispy Masala Dosa", "1 large dosa", 180, 320, 6.5, 48.0, 11.0, 3.5, 1.5, 460, "🌯", DietType.VEG, FoodCategory.SOUTH_INDIAN),
+                MealItem("s2", "Vegetable Sambar", "1 medium katori", 150, 95, 4.5, 14.0, 2.2, 4.0, 2.1, 390, "🍲", DietType.VEG, FoodCategory.SOUTH_INDIAN),
+                MealItem("s3", "Coconut Chutney", "2 tbsp", 35, 70, 1.0, 3.0, 6.0, 1.5, 0.8, 170, "🥥", DietType.VEG, FoodCategory.SOUTH_INDIAN)
             )
         ),
         ScanDraft(
@@ -400,9 +414,9 @@ object GeminiFoodScanner {
             confidence = "Demo Sample",
             isDemo = true,
             items = listOf(
-                MealItem("p1", "Grilled Paneer Tikka", "6 cubes", 150, 310, 24.0, 6.0, 21.0, 0.5),
-                MealItem("p2", "Whole Wheat Roti", "2 medium rotis", 80, 210, 6.8, 39.0, 2.0, 5.2),
-                MealItem("p3", "Mint Cucumber Salad", "1 bowl", 100, 32, 1.4, 6.0, 0.4, 2.2)
+                MealItem("p1", "Grilled Paneer Tikka", "5 pieces", 150, 310, 24.0, 6.0, 21.0, 0.5, 2.0, 575, "🍢", DietType.VEG, FoodCategory.NORTH_INDIAN),
+                MealItem("p2", "Whole Wheat Roti", "2 medium rotis", 80, 210, 6.8, 39.0, 2.0, 5.2, 0.4, 180, "🫓", DietType.VEG, FoodCategory.NORTH_INDIAN),
+                MealItem("p3", "Mint Cucumber Salad", "1 bowl", 100, 32, 1.4, 6.0, 0.4, 2.2, 3.0, 15, "🥗", DietType.VEG, FoodCategory.EVERYDAY)
             )
         ),
         ScanDraft(
@@ -413,9 +427,9 @@ object GeminiFoodScanner {
             confidence = "Demo Sample",
             isDemo = true,
             items = listOf(
-                MealItem("c1", "Grilled Chicken Breast", "150 g cooked", 150, 248, 46.5, 0.0, 5.4, 0.0),
-                MealItem("c2", "Steamed Jasmine Rice", "1 cup", 160, 205, 4.2, 44.5, 0.4, 0.8),
-                MealItem("c3", "Roasted Veggies & Drizzle", "1 cup", 120, 95, 2.8, 12.0, 4.2, 3.8)
+                MealItem("c1", "Grilled Chicken Breast", "150 g cooked", 150, 248, 46.5, 0.0, 5.4, 0.0, 0.0, 111, "🍗", DietType.NON_VEG, FoodCategory.PROTEIN),
+                MealItem("c2", "Steamed Jasmine Rice", "1 cup", 160, 205, 4.2, 44.5, 0.4, 0.8, 0.1, 8, "🍚", DietType.VEG, FoodCategory.EVERYDAY),
+                MealItem("c3", "Roasted Veggies & Drizzle", "1 cup", 120, 95, 2.8, 12.0, 4.2, 3.8, 4.5, 190, "🥗", DietType.VEG, FoodCategory.EVERYDAY)
             )
         ),
         ScanDraft(
@@ -426,9 +440,9 @@ object GeminiFoodScanner {
             confidence = "Demo Sample",
             isDemo = true,
             items = listOf(
-                MealItem("d1", "Yellow Dal Tadka", "1 big bowl", 200, 210, 11.5, 27.0, 6.2, 6.5),
-                MealItem("d2", "Jeera Rice", "1 cup", 150, 225, 4.5, 41.0, 4.5, 1.2),
-                MealItem("d3", "Plain Curd (Dahi)", "1 small katori", 100, 62, 3.5, 4.7, 3.3, 0.0)
+                MealItem("d1", "Yellow Dal Tadka", "1 big bowl", 200, 210, 11.5, 27.0, 6.2, 6.5, 1.4, 465, "🍛", DietType.VEG, FoodCategory.NORTH_INDIAN),
+                MealItem("d2", "Jeera Rice", "1 cup", 150, 225, 4.5, 41.0, 4.5, 1.2, 0.2, 180, "🍚", DietType.VEG, FoodCategory.EVERYDAY),
+                MealItem("d3", "Plain Curd (Dahi)", "1 small katori", 100, 62, 3.5, 4.7, 3.3, 0.0, 4.5, 46, "🥛", DietType.VEG, FoodCategory.EVERYDAY)
             )
         ),
         ScanDraft(
@@ -439,9 +453,9 @@ object GeminiFoodScanner {
             confidence = "Demo Sample",
             isDemo = true,
             items = listOf(
-                MealItem("a1", "Sourdough Toast", "2 slices", 70, 185, 7.0, 35.0, 1.8, 2.6),
-                MealItem("a2", "Mashed Avocado", "1/2 medium", 75, 120, 1.5, 6.4, 11.0, 5.0),
-                MealItem("a3", "Boiled Eggs", "2 large eggs", 100, 155, 12.6, 1.1, 10.6, 0.0)
+                MealItem("a1", "Sourdough Toast", "2 slices", 70, 185, 7.0, 35.0, 1.8, 2.6, 2.8, 290, "🍞", DietType.VEG, FoodCategory.EVERYDAY),
+                MealItem("a2", "Mashed Avocado", "1/2 medium", 75, 120, 1.5, 6.4, 11.0, 5.0, 0.5, 5, "🥑", DietType.VEG, FoodCategory.EVERYDAY),
+                MealItem("a3", "Boiled Eggs", "2 large eggs", 100, 155, 12.6, 1.1, 10.6, 0.0, 1.1, 124, "🥚", DietType.EGG, FoodCategory.PROTEIN)
             )
         ),
         ScanDraft(
@@ -452,9 +466,9 @@ object GeminiFoodScanner {
             confidence = "Demo Sample",
             isDemo = true,
             items = listOf(
-                MealItem("b1", "Ripe Banana", "1 large", 125, 112, 1.4, 28.5, 0.4, 3.2),
-                MealItem("b2", "Peanut Butter", "1.5 tbsp", 24, 142, 6.0, 4.8, 12.0, 1.5),
-                MealItem("b3", "Milk (Toned)", "250 ml", 250, 125, 8.2, 12.0, 4.8, 0.0)
+                MealItem("b1", "Ripe Banana", "1 large", 125, 112, 1.4, 28.5, 0.4, 3.2, 15.0, 1, "🍌", DietType.VEG, FoodCategory.FRUITS),
+                MealItem("b2", "Peanut Butter", "1.5 tbsp", 24, 142, 6.0, 4.8, 12.0, 1.5, 2.1, 98, "🥜", DietType.VEG, FoodCategory.EVERYDAY),
+                MealItem("b3", "Milk (Toned)", "250 ml", 250, 125, 8.2, 12.0, 4.8, 0.0, 12.0, 105, "🥛", DietType.VEG, FoodCategory.SNACKS_DRINKS)
             )
         )
     )

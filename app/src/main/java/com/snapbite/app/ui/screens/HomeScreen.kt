@@ -18,13 +18,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DirectionsRun
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,12 +45,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.snapbite.app.data.ExerciseLog
+import com.snapbite.app.data.FoodCategory
 import com.snapbite.app.data.MealEntry
 import com.snapbite.app.data.MealSlot
 import com.snapbite.app.data.NutritionCalculator
 import com.snapbite.app.ui.components.AddExerciseSheet
 import com.snapbite.app.ui.components.CalorieBudgetRing
+import com.snapbite.app.ui.components.FoodThumbnail
 import com.snapbite.app.ui.components.MacroProgressBar
+import com.snapbite.app.ui.components.MealDetailsSheet
 import com.snapbite.app.ui.components.SnapCard
 import com.snapbite.app.ui.components.StreakPill
 import com.snapbite.app.ui.components.StreakSheet
@@ -75,6 +78,7 @@ fun HomeScreen(
 ) {
     var showStreakSheet by remember { mutableStateOf(false) }
     var showExerciseSheet by remember { mutableStateOf(false) }
+    var selectedMeal by remember { mutableStateOf<MealEntry?>(null) }
 
     val consumed = state.mealsForDay.sumOf { it.calories }
     val burned = state.exercisesForDay.sumOf { it.caloriesBurned }
@@ -266,7 +270,7 @@ fun HomeScreen(
                         .height(48.dp),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Icon(Icons.Rounded.DirectionsRun, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Rounded.DirectionsRun, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Add Activity", fontWeight = FontWeight.Bold)
                 }
@@ -299,6 +303,7 @@ fun HomeScreen(
                     slot = slot,
                     meals = slotMeals,
                     onAddClick = { onOpenScanner(slot) },
+                    onMealClick = { selectedMeal = it },
                     onDeleteMeal = onDeleteMeal
                 )
             }
@@ -363,6 +368,13 @@ fun HomeScreen(
             onDismiss = { showExerciseSheet = false }
         )
     }
+    selectedMeal?.let { meal ->
+        MealDetailsSheet(
+            meal = meal,
+            onDelete = { onDeleteMeal(meal.id) },
+            onDismiss = { selectedMeal = null }
+        )
+    }
 }
 
 @Composable
@@ -378,6 +390,7 @@ private fun MealSlotCard(
     slot: MealSlot,
     meals: List<MealEntry>,
     onAddClick: () -> Unit,
+    onMealClick: (MealEntry) -> Unit,
     onDeleteMeal: (String) -> Unit
 ) {
     val subtotal = meals.sumOf { it.calories }
@@ -419,18 +432,28 @@ private fun MealSlotCard(
             if (meals.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 meals.forEach { meal ->
+                    val cat = meal.items.firstOrNull()?.category ?: FoodCategory.EVERYDAY
+                    val diet = meal.items.firstOrNull()?.dietType
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 3.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onMealClick(meal) }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(meal.emoji, fontSize = 20.sp)
+                            FoodThumbnail(
+                                emoji = meal.emoji,
+                                category = cat,
+                                dietType = diet,
+                                photoPath = meal.photoPath,
+                                size = 46.dp
+                            )
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {

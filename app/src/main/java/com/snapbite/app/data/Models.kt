@@ -122,6 +122,86 @@ data class CaloriePlan(
     val planNote: String
 )
 
+enum class DietType(val label: String) {
+    VEG("Veg"),
+    EGG("Egg"),
+    NON_VEG("Non-Veg")
+}
+
+enum class FoodCategory(val label: String, val emoji: String) {
+    SOUTH_INDIAN("South Indian", "🥞"),
+    NORTH_INDIAN("North Indian", "🍛"),
+    PROTEIN("Protein", "🍗"),
+    EVERYDAY("Everyday", "🍚"),
+    FRUITS("Fruits", "🍎"),
+    SNACKS_DRINKS("Snacks & Drinks", "☕")
+}
+
+data class FoodCatalogItem(
+    val id: String,
+    val name: String,
+    val emoji: String,
+    val category: FoodCategory,
+    val dietType: DietType,
+    val unitName: String,
+    val unitPlural: String = "${unitName}s",
+    val gramsPerUnit: Int,
+    val caloriesPerUnit: Int,
+    val proteinPerUnit: Double,
+    val carbsPerUnit: Double,
+    val fatPerUnit: Double,
+    val fiberPerUnit: Double,
+    val sugarPerUnit: Double = 0.0,
+    val sodiumMgPerUnit: Int = 0,
+    val healthTag: String = "Balanced",
+    val tip: String = "",
+    val keywords: List<String> = emptyList()
+) {
+    fun toScaledMealItem(units: Double): MealItem {
+        val safeUnits = units.coerceAtLeast(0.1)
+        val labelCount = if (safeUnits % 1.0 == 0.0) safeUnits.toInt().toString()
+        else String.format(java.util.Locale.US, "%.1f", safeUnits)
+        val unitLabel = if (safeUnits == 1.0) unitName else unitPlural
+        return MealItem(
+            id = java.util.UUID.randomUUID().toString(),
+            name = name,
+            portionDescription = "$labelCount $unitLabel",
+            grams = (gramsPerUnit * safeUnits).toInt().coerceAtLeast(1),
+            calories = (caloriesPerUnit * safeUnits).toInt().coerceAtLeast(0),
+            proteinG = proteinPerUnit * safeUnits,
+            carbsG = carbsPerUnit * safeUnits,
+            fatG = fatPerUnit * safeUnits,
+            fiberG = fiberPerUnit * safeUnits,
+            sugarG = sugarPerUnit * safeUnits,
+            sodiumMg = (sodiumMgPerUnit * safeUnits).toInt().coerceAtLeast(0),
+            emoji = emoji,
+            dietType = dietType,
+            category = category
+        )
+    }
+
+    fun toScaledMealItemByGrams(grams: Int): MealItem {
+        val safeGrams = grams.coerceAtLeast(5)
+        val factor = safeGrams.toDouble() / gramsPerUnit.coerceAtLeast(1).toDouble()
+        return MealItem(
+            id = java.util.UUID.randomUUID().toString(),
+            name = name,
+            portionDescription = "${safeGrams} g",
+            grams = safeGrams,
+            calories = (caloriesPerUnit * factor).toInt().coerceAtLeast(0),
+            proteinG = proteinPerUnit * factor,
+            carbsG = carbsPerUnit * factor,
+            fatG = fatPerUnit * factor,
+            fiberG = fiberPerUnit * factor,
+            sugarG = sugarPerUnit * factor,
+            sodiumMg = (sodiumMgPerUnit * factor).toInt().coerceAtLeast(0),
+            emoji = emoji,
+            dietType = dietType,
+            category = category
+        )
+    }
+}
+
 data class MealItem(
     val id: String,
     val name: String,
@@ -131,7 +211,12 @@ data class MealItem(
     val proteinG: Double,
     val carbsG: Double,
     val fatG: Double,
-    val fiberG: Double = 0.0
+    val fiberG: Double = 0.0,
+    val sugarG: Double = 0.0,
+    val sodiumMg: Int = 0,
+    val emoji: String = "🍽️",
+    val dietType: DietType = DietType.VEG,
+    val category: FoodCategory = FoodCategory.EVERYDAY
 )
 
 data class MealEntry(
@@ -145,6 +230,8 @@ data class MealEntry(
     val carbsG: Double,
     val fatG: Double,
     val fiberG: Double,
+    val sugarG: Double = 0.0,
+    val sodiumMg: Int = 0,
     val healthTag: String = "Balanced",
     val coachTip: String = "",
     val confidence: String = "High",
@@ -222,7 +309,9 @@ data class ScanDraft(
         val c = items.sumOf { it.carbsG * multiplier }
         val f = items.sumOf { it.fatG * multiplier }
         val fib = items.sumOf { it.fiberG * multiplier }
-        return MacroTotals(cals, p, c, f, fib)
+        val sug = items.sumOf { it.sugarG * multiplier }
+        val sod = items.sumOf { (it.sodiumMg * multiplier).toInt() }
+        return MacroTotals(cals, p, c, f, fib, sug, sod)
     }
 }
 
@@ -231,7 +320,9 @@ data class MacroTotals(
     val proteinG: Double,
     val carbsG: Double,
     val fatG: Double,
-    val fiberG: Double
+    val fiberG: Double,
+    val sugarG: Double = 0.0,
+    val sodiumMg: Int = 0
 )
 
 data class AppSettings(

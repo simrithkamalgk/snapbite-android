@@ -91,7 +91,8 @@ fun SnapBiteApp(viewModel: SnapBiteViewModel) {
             onPortionChange = viewModel::setPortionMultiplier,
             onRemoveItem = viewModel::removeDraftItem,
             onSaveDraft = viewModel::saveDraftMeal,
-            onManualAdd = viewModel::addManualMeal,
+            onSaveCatalogItems = viewModel::addCatalogMealItems,
+            onSaveCustomMeal = viewModel::addManualMeal,
             onGoToSettings = {
                 viewModel.closeScanner()
                 viewModel.selectTab(AppTab.MENU)

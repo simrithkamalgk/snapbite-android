@@ -135,4 +135,37 @@ class NutritionCalculatorTest {
         assertEquals(180, draft.scaledTotals(1.0).calories)
         assertEquals(270, draft.scaledTotals(1.5).calories)
     }
+
+    @Test
+    fun foodDatabaseSearchAndCategoryFilterWork() {
+        val idliHits = com.snapbite.app.data.FoodDatabase.search("idli")
+        assertTrue(idliHits.any { it.id == "idli" })
+
+        val chapatiHits = com.snapbite.app.data.FoodDatabase.search("chapati")
+        assertTrue(chapatiHits.any { it.id == "roti" })
+
+        val proteinOnly = com.snapbite.app.data.FoodDatabase.search(
+            "",
+            com.snapbite.app.data.FoodCategory.PROTEIN
+        )
+        assertTrue(proteinOnly.size >= 8)
+        assertTrue(proteinOnly.all { it.category == com.snapbite.app.data.FoodCategory.PROTEIN })
+    }
+
+    @Test
+    fun foodCatalogScalingByUnitAndGramsUpdatesAllNutritionDetails() {
+        val idli = com.snapbite.app.data.FoodDatabase.items.first { it.id == "idli" }
+        val twoIdlis = idli.toScaledMealItem(2.0)
+        assertEquals("2 idlis", twoIdlis.portionDescription)
+        assertEquals(90, twoIdlis.grams)
+        assertEquals(116, twoIdlis.calories)
+        assertEquals(220, twoIdlis.sodiumMg)
+        assertEquals(4.0, twoIdlis.proteinG, 0.01)
+
+        val byGrams = idli.toScaledMealItemByGrams(135) // 3x default 45g
+        assertEquals("135 g", byGrams.portionDescription)
+        assertEquals(174, byGrams.calories)
+        assertEquals(330, byGrams.sodiumMg)
+        assertEquals(2.4, byGrams.fiberG, 0.01)
+    }
 }

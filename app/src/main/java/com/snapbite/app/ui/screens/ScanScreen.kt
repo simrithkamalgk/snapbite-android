@@ -70,9 +70,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.snapbite.app.data.DietType
 import com.snapbite.app.data.GeminiFoodScanner
+import com.snapbite.app.data.MealItem
 import com.snapbite.app.data.MealSlot
 import com.snapbite.app.data.ScanDraft
+import com.snapbite.app.ui.components.FoodThumbnail
+import com.snapbite.app.ui.components.MacroSplitStrip
+import com.snapbite.app.ui.components.NutritionGridBox
 import com.snapbite.app.ui.components.SnapCard
 import com.snapbite.app.ui.theme.SnapColors
 import com.snapbite.app.viewmodel.ScanUiState
@@ -93,7 +98,8 @@ fun ScanScreen(
     onPortionChange: (Double) -> Unit,
     onRemoveItem: (String) -> Unit,
     onSaveDraft: () -> Unit,
-    onManualAdd: (String, Int, Double, Double, Double, MealSlot) -> Unit,
+    onSaveCatalogItems: (List<MealItem>, MealSlot) -> Unit,
+    onSaveCustomMeal: (String, Int, Double, Double, Double, MealSlot, String, DietType) -> Unit,
     onGoToSettings: () -> Unit
 ) {
     val context = LocalContext.current
@@ -220,10 +226,11 @@ fun ScanScreen(
                     )
                 }
                 else -> {
-                    ManualEntryContent(
+                    ManualFoodEntrySection(
                         selectedSlot = scanState.selectedSlot,
                         onSlotChange = onSlotChange,
-                        onAdd = onManualAdd
+                        onSaveCatalogItems = onSaveCatalogItems,
+                        onSaveCustomMeal = onSaveCustomMeal
                     )
                 }
             }
@@ -440,8 +447,13 @@ private fun PhotoScanEntryContent(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text(sample.emoji, fontSize = 26.sp)
-                        Spacer(Modifier.height(6.dp))
+                        FoodThumbnail(
+                            emoji = sample.emoji,
+                            category = sample.items.firstOrNull()?.category ?: com.snapbite.app.data.FoodCategory.EVERYDAY,
+                            dietType = sample.items.firstOrNull()?.dietType,
+                            size = 46.dp
+                        )
+                        Spacer(Modifier.height(8.dp))
                         Text(
                             sample.mealName,
                             style = MaterialTheme.typography.labelLarge,
@@ -591,6 +603,13 @@ private fun DraftReviewContent(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    FoodThumbnail(
+                        emoji = item.emoji,
+                        category = item.category,
+                        dietType = item.dietType,
+                        size = 44.dp
+                    )
+                    Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(item.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                         Text(
@@ -617,6 +636,22 @@ private fun DraftReviewContent(
         }
     }
 
+    // Full nutrition details scaled by portion
+    Text("Full Nutrition (${if (multiplier == 1.0) "1×" else "${multiplier}×"} portion)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+    SnapCard {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            MacroSplitStrip(totals.proteinG, totals.carbsG, totals.fatG)
+            NutritionGridBox(
+                proteinG = totals.proteinG,
+                carbsG = totals.carbsG,
+                fatG = totals.fatG,
+                fiberG = totals.fiberG,
+                sugarG = totals.sugarG,
+                sodiumMg = totals.sodiumMg
+            )
+        }
+    }
+
     Button(
         onClick = onSave,
         modifier = Modifier
@@ -638,108 +673,6 @@ private fun DraftStat(label: String, value: String, unit: String) {
             Text(" $unit", style = MaterialTheme.typography.labelSmall, color = SnapColors.EmeraldSoft)
         }
         Text(label, style = MaterialTheme.typography.labelSmall, color = Color(0xFFA7F3D0))
-    }
-}
-
-@Composable
-private fun ManualEntryContent(
-    selectedSlot: MealSlot,
-    onSlotChange: (MealSlot) -> Unit,
-    onAdd: (String, Int, Double, Double, Double, MealSlot) -> Unit
-) {
-    var name by remember { mutableStateOf("") }
-    var calories by remember { mutableStateOf("") }
-    var protein by remember { mutableStateOf("") }
-    var carbs by remember { mutableStateOf("") }
-    var fat by remember { mutableStateOf("") }
-
-    SnapCard {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Quick Manual Log", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("Meal name") },
-                placeholder = { Text("e.g., Chai & Marie Biscuits") },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = calories,
-                onValueChange = { calories = it.filter(Char::isDigit) },
-                label = { Text("Calories (kcal)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = protein,
-                    onValueChange = { protein = it },
-                    label = { Text("Protein g") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = carbs,
-                    onValueChange = { carbs = it },
-                    label = { Text("Carbs g") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = fat,
-                    onValueChange = { fat = it },
-                    label = { Text("Fat g") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                MealSlot.entries.forEach { slot ->
-                    FilterChip(
-                        selected = selectedSlot == slot,
-                        onClick = { onSlotChange(slot) },
-                        label = { Text("${slot.emoji} ${slot.label}") }
-                    )
-                }
-            }
-            Button(
-                onClick = {
-                    val calVal = calories.toIntOrNull() ?: 0
-                    if (calVal > 0) {
-                        onAdd(
-                            name,
-                            calVal,
-                            protein.toDoubleOrNull() ?: 0.0,
-                            carbs.toDoubleOrNull() ?: 0.0,
-                            fat.toDoubleOrNull() ?: 0.0,
-                            selectedSlot
-                        )
-                    }
-                },
-                enabled = (calories.toIntOrNull() ?: 0) > 0,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Text("Add to ${selectedSlot.label}", fontWeight = FontWeight.Bold)
-            }
-        }
     }
 }
 
